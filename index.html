@@ -150,12 +150,10 @@
             line-height: 1.6;
         }
 
-        /* A reflection sliding along the far bezel of the watch, on pure black,
-           filling the window behind everything. It is a fixed layer so it holds
-           still while the page scrolls past, and it is the same in both themes:
-           the film is black, so the hero is dark in light mode too.
-           No blur and no veil: the highlight is the whole picture, and softening
-           it would leave nothing to see. */
+        /* The MintWatch film, muted and looping, filling the window behind the
+           opening screen. Every section below it is opaque, so it only shows here.
+           The film has bright scenes and its own titles, so .page-bg::after darkens
+           the bottom for the copy and the top for the nav. */
         .page-bg {
             position: fixed;
             inset: 0;
@@ -169,12 +167,17 @@
             width: 100%;
             height: 100%;
             object-fit: cover;
-            /* Seen from 52 deg the reflection runs along the top of the frame,
-               across the middle. Anchoring there keeps its path in view when a
-               phone crops the sides or a wide window crops the bottom. */
-            object-position: 48% 22%;
+            object-position: center;
         }
         .page-bg img { display: none; }
+        .page-bg::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background:
+                linear-gradient(to bottom, rgba(0,0,0,0.72) 0, rgba(0,0,0,0) 130px),
+                linear-gradient(to top, rgba(0,0,0,0.94) 0, rgba(0,0,0,0.86) 24%, rgba(0,0,0,0) 56%);
+        }
         @media (prefers-reduced-motion: reduce) {
             :root:not([data-motion="on"]) .page-bg video { display: none; }
             :root:not([data-motion="on"]) .page-bg img { display: block; }
@@ -908,15 +911,45 @@
             :root:not([data-motion="on"]) .scrub-section > .pin { position: relative; height: auto; min-height: 100vh; min-height: 100svh; }
             :root:not([data-motion="on"]) #contact .scene-bg img { transform: none; }
         }
+
+        /* Opening copy: small and low, so the film above it stays clear. */
+        .hero { justify-content: flex-end; padding-bottom: 44px; }
+        .hero .section-label { font-size: 11px; margin-bottom: 0; }
+        .hero-title { font-size: clamp(26px, 2.7vw, 40px); letter-spacing: -0.8px; line-height: 1.1; margin: 8px auto; }
+        .hero-subtitle { font-size: clamp(14px, 1.1vw, 17px); }
+        .hero-actions { margin-top: 18px; }
+        .hero .btn, .hero .btn-outline { font-size: 14px; padding: 10px 22px; }
+        .film-sound {
+            position: absolute; right: 24px; bottom: 44px; z-index: 2;
+            display: inline-flex; align-items: center; gap: 8px;
+            padding: 10px 16px; border-radius: 999px; cursor: pointer;
+            border: 1px solid rgba(255,255,255,0.22); background: rgba(0,0,0,0.6);
+            color: #F1F6F2; font: 600 14px 'Manrope', sans-serif;
+        }
+        .film-sound:hover { border-color: var(--accent); }
+        .film-sound svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+        .film-sound .on, .film-sound[aria-pressed="true"] .off { display: none; }
+        .film-sound[aria-pressed="true"] .on { display: inline; }
+        @media (prefers-reduced-motion: reduce) {
+            :root:not([data-motion="on"]) .film-sound { display: none; }
+        }
+        @media (max-width: 760px) {
+            .film-sound { right: auto; left: 50%; transform: translateX(-50%); bottom: auto; top: calc(20% + 56.25vw + 14px); }
+            /* a tall phone would crop the film to its middle third: show it whole */
+            .page-bg video, .page-bg img { height: auto; aspect-ratio: 16 / 9; position: absolute; top: 20%; }
+            .page-bg::after { background: none; }
+        }
     </style>
 </head>
 <body>
 
     <div class="page-bg" aria-hidden="true">
-        <video autoplay muted loop playsinline preload="auto" disablepictureinpicture>
-            <source src="img/hero-reflection.mp4" type="video/mp4">
+        <video autoplay muted loop playsinline preload="auto" disablepictureinpicture id="heroFilm">
+            <source src="img/film/glide-720.mp4" type="video/mp4" media="(max-width: 760px)">
+            <source src="img/film/hero-1440.mp4" type='video/mp4; codecs="av01.0.13M.10, mp4a.40.2"'>
+            <source src="img/film/glide-1080.mp4" type="video/mp4">
         </video>
-        <img src="img/hero-reflection.jpg" alt="" width="1920" height="1080">
+        <img src="img/film/poster.jpg" alt="" width="1600" height="900">
     </div>
 
     <!-- NAV -->
@@ -944,6 +977,10 @@
 
     <!-- HERO -->
     <section class="hero" id="home">
+        <button class="film-sound" id="filmSound" type="button" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+            <span>Sound on</span>
+        </button>
         <div class="hero-inner">
             <div class="animate-in">
                 <div class="section-label">Beta starts January 1, 2027</div>
@@ -1276,6 +1313,29 @@
         paintNav();
         window.addEventListener('scroll', paintNav, { passive: true });
         window.addEventListener('resize', paintNav);
+
+        // The film only shows behind the opening screen, so stop it once that is gone.
+        const heroFilm = document.getElementById('heroFilm');
+        if (heroFilm && heroEl) {
+            new IntersectionObserver(([e]) => {
+                if (e.isIntersecting) heroFilm.play().catch(() => {});
+                else heroFilm.pause();
+            }).observe(heroEl);
+        }
+
+        // Browsers refuse to autoplay with sound, so the film starts muted. The
+        // first time sound goes on it restarts, so the music plays from the top.
+        const filmSound = document.getElementById('filmSound');
+        if (heroFilm && filmSound) {
+            let heard = false;
+            filmSound.addEventListener('click', () => {
+                heroFilm.muted = !heroFilm.muted;
+                if (!heroFilm.muted && !heard) { heard = true; heroFilm.currentTime = 0; }
+                heroFilm.play().catch(() => {});
+                filmSound.setAttribute('aria-pressed', String(!heroFilm.muted));
+                filmSound.querySelector('span').textContent = heroFilm.muted ? 'Sound on' : 'Sound off';
+            });
+        }
 
         // Scenes: each section starts its slow push-in when it comes on screen.
         const sceneObserver = new IntersectionObserver((entries) => {
